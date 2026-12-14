@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# dev.sh.example — esqueleto do ponto de entrada de servidores de uma issue.
+# Copie para scripts/Issue <número>/dev.sh e adapte o bloco CONFIG.
+#
+# Modos:
+#   janela (padrão) -> uma janela por servidor; o shell chamador volta ao prompt.
+#   --daemon        -> background com setsid, log e PID em .run/Issue <n>/.
+#
+# Grupos:
+#   Nunca rode dois grupos de servidores ao mesmo tempo. Ajuste GROUP/OPPOSITE_GROUP
+#   e use ALLOW_BOTH=1 apenas se souber o que está fazendo.
+set -euo pipefail
+
+# ============================== CONFIG ==============================
+ISSUE="${ISSUE:-0000}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -n "${ABC_ROOT:-}" ]; then
+  :
+elif [ "$(basename "$SCRIPT_DIR")" = "scripts" ]; then
+  ABC_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+  ABC_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+fi
+
+ENV_NAME="${ENV_NAME:-local}"     # local | hml
+GROUP="A"                         # grupo deste dev.sh
+OPPOSITE_GROUP="B"                # grupo que não pode rodar junto
+ORG="<org>"                       # pasta da organização dentro de repos/
+ALLOW_BOTH="${ALLOW_BOTH:-0}"     # 1 = ignora a checagem de grupo (cuidado)
+
+WORKTREE_ROOT="$ABC_ROOT/worktress/Issue $ISSUE"
+REPOS_LOCAL="$ABC_ROOT/repos/CONECTADO BANCO LOCAL/$ORG"
+REPOS_HML="$ABC_ROOT/repos/CONECTADO BANCO HML/$ORG"
+RUN_ROOT="$ABC_ROOT/.run/Issue $ISSUE"
+PIDS_DIR="$RUN_ROOT/pids"
+LOGS_DIR="$RUN_ROOT/logs"
+
+# nome|worktree|porta|comando
+SERVICES=(
+  "app-core|app-core|3000|yarn dev"
+  "app-web|app-web|4000|yarn dev"
+  "app-aux|app-aux|5000|yarn dev"
+)
+# ====================================================================
+
+MODE="window"
+ACTION="start"
+TARGET=""
+ONLY=""
+NO_OTHERS=0
+DRY_RUN=0
+LOG_NAME=""
+
+usage() {
+  cat <<EOF
+Uso: $(basename "$0") [grupo] [branch] [opções]
+
+Serviços configurados:
+$(for entry in "${SERVICES[@]}"; do IFS='|' read -r n _ _ _ <<< "$entry"; printf '  - %s\n' "$n"; done)
+
+Opções:
+  --env local|hml    Ambiente dos repos base (padrão: local)
+  --daemon           Roda em background (setsid + log + PID)
+  --window           Força o modo janela (padrão)
+  --no-others        Não sobe serviços que estejam apenas nos repos base
+  --only <a,b>       Sobe apenas os serviços listados
+  --dry-run          Mostra os comandos sem executar
+  --list             Lista serviços, diretórios e portas
+  --status           Mostra o status dos daemons
+  --logs <nome>      Acompanha o log de um serviço
+  --stop             Para os daemons da issue
+  -h, --help         Mostra esta ajuda
+
+Exemplos:
+  ./dev.sh core production
+  ./dev.sh core production --daemon
+  ./dev.sh others --only app-aux
+  ./dev.sh --list
+  ./dev.sh --stop
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env) ENV_NAME="${2:?--env exige local|hml}"; shift 2 ;;
+    --daemon) MODE="daemon"; shift ;;
+    --window) MODE="window"; shift ;;
+    --no-others) NO_OTHERS=1; shift ;;
+    --only) ONLY="${2:?--only exige lista}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --list) ACTION="list"; shift ;;
+    --status) ACTION="status"; shift ;;
+    --logs) ACTION="logs"; LOG_NAME="${2:?--logs exige nome}"; shift 2 ;;
+    --stop) ACTION="stop"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --*) echo "Opção desconhecida: $1" >&2; usage >&2; exit 1 ;;
+    *) TARGET="${TARGET:+$TARGET }$1"; shift ;;
+  esac
+done
+
+case "$ENV_NAME" in
+  local) REPOS_ROOT="$REPOS_LOCAL" ;;
+  hml)   REPOS_ROOT="$REPOS_HML" ;;
+  *) echo "Ambiente inválido: $ENV_NAME (use local|hml)" >&2; exit 1 ;;
+esac
+
+service_dir() {
+  local wt="$1"
+  if [ -d "$WORKTREE_ROOT/$wt" ]; then
+    printf '%s' "$WORKTREE_ROOT/$wt"
+  else
+    printf '%s' "$REPOS_ROOT/$wt"
+  fi
+}
+
+is_selected() {
+  local name="$1"
+  [ -z "$ONLY" ] && return 0
+  case ",$ONLY," in
+    *",$name,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+port_busy() {
+  if ! command -v ss >/dev/null 2>&1; then
+    echo "Aviso: ss não encontrado; checagem de porta desabilitada." >&2
+    return 1
+  fi
+  ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
+}
+
+pid_alive() {
+  local pidfile="$1"
+  [ -f "$pidfile" ] || return 1
+  local pid
+  pid="$(cat "$pidfile" 2>/dev/null || true)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+list_services() {
+  printf '%-12s %-45s %-6s %s\n' "SERVIÇO" "DIRETÓRIO" "PORTA" "STATUS"
+  local entry name wt port cmd dir status
+  for entry in "${SERVICES[@]}"; do
+    IFS='|' read -r name wt port cmd <<< "$entry"
+    dir="$(service_dir "$wt")"
+    status="parado"
+    if pid_alive "$PIDS_DIR/$name.pid"; then status="rodando"; fi
+    printf '%-12s %-45s %-6s %s\n' "$name" "$dir" "$port" "$status"
+  done
+}
+
+status_services() {
+  local entry name wt port cmd
+  for entry in "${SERVICES[@]}"; do
+    IFS='|' read -r name wt port cmd <<< "$entry"
+    if pid_alive "$PIDS_DIR/$name.pid"; then
+      printf '%s: rodando (PID %s)\n' "$name" "$(cat "$PIDS_DIR/$name.pid")"
+    else
+      printf '%s: parado\n' "$name"
+    fi
+  done
+}
+
+check_group() {
+  local lock="$ABC_ROOT/.run/active-group"
+  mkdir -p "$ABC_ROOT/.run"
+  if [ -f "$lock" ] && [ "$ALLOW_BOTH" != "1" ]; then
+    local active
+    active="$(cat "$lock" 2>/dev/null || true)"
+    if [ -n "$active" ] && [ "$active" != "$GROUP" ]; then
+      echo "Grupo $active está ativo; não rode $GROUP junto." >&2
+      echo "Use ALLOW_BOTH=1 apenas se souber o que está fazendo." >&2
+      exit 1
+    fi
+  fi
+  printf '%s' "$GROUP" > "$lock"
+}
+
+open_window() {
+  local title="$1" cmd="$2"
+  if command -v ptyxis >/dev/null 2>&1; then
+    setsid ptyxis -- bash -lc "$cmd; exec bash -li" >/dev/null 2>&1 &
+  elif command -v konsole >/dev/null 2>&1; then
+    setsid konsole -e bash -lc "$cmd; exec bash -li" >/dev/null 2>&1 &
+  elif command -v kitty >/dev/null 2>&1; then
+    setsid kitty bash -lc "$cmd; exec bash -li" >/dev/null 2>&1 &
+  elif command -v tmux >/dev/null 2>&1; then
+    tmux new-session -d -s "issue-$ISSUE-$title" "$cmd"
+  else
+    echo "Nenhum terminal encontrado; usando background (log em $LOGS_DIR/$title.log)." >&2
+    setsid bash -c "$cmd" >"$LOGS_DIR/$title.log" 2>&1 &
+  fi
+}
+
+start_services() {
+  mkdir -p "$PIDS_DIR" "$LOGS_DIR"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    check_group
+  fi
+
+  local entry name wt port cmd dir run_cmd
+  for entry in "${SERVICES[@]}"; do
+    IFS='|' read -r name wt port cmd <<< "$entry"
+    is_selected "$name" || continue
+
+    dir="$(service_dir "$wt")"
+    if [ "$NO_OTHERS" -eq 1 ] && [ ! -d "$WORKTREE_ROOT/$wt" ]; then
+      continue
+    fi
+    run_cmd="cd $(printf '%q' "$dir") && $cmd"
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+      printf '[dry-run] %s (%s) -> %s\n' "$name" "$port" "$run_cmd"
+      continue
+    fi
+
+    if [ ! -d "$dir" ]; then
+      echo "Pulando $name: diretório não encontrado ($dir)" >&2
+      continue
+    fi
+    if pid_alive "$PIDS_DIR/$name.pid"; then
+      echo "Pulando $name: já está rodando (PID $(cat "$PIDS_DIR/$name.pid"))."
+      continue
+    fi
+
+    if port_busy "$port"; then
+      echo "Porta $port já está em uso; abortando $name." >&2
+      exit 1
+    fi
+
+    if [ "$MODE" = "daemon" ]; then
+      setsid bash -c "$run_cmd" >"$LOGS_DIR/$name.log" 2>&1 &
+      echo $! > "$PIDS_DIR/$name.pid"
+      echo "Daemon $name iniciado (PID $!). Log: $LOGS_DIR/$name.log"
+    else
+      open_window "$name" "$run_cmd"
+      echo "Janela $name aberta."
+    fi
+  done
+}
+
+stop_services() {
+  local pidfile pid
+  shopt -s nullglob
+  for pidfile in "$PIDS_DIR"/*.pid; do
+    pid="$(cat "$pidfile" 2>/dev/null || true)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+      echo "Parado: $(basename "$pidfile" .pid) (PID $pid)"
+    fi
+    rm -f "$pidfile"
+  done
+  rm -f "$ABC_ROOT/.run/active-group"
+}
+
+case "$ACTION" in
+  list) list_services ;;
+  status) status_services ;;
+  logs)
+    if [ ! -f "$LOGS_DIR/$LOG_NAME.log" ]; then
+      echo "Log não encontrado: $LOGS_DIR/$LOG_NAME.log" >&2
+      echo "Logs disponíveis:" >&2
+      ls -1 "$LOGS_DIR" 2>/dev/null >&2 || true
+      exit 1
+    fi
+    tail -n 100 -f "$LOGS_DIR/$LOG_NAME.log"
+    ;;
+  stop) stop_services ;;
+  start)
+    if [ -n "$TARGET" ]; then
+      echo "Alvo: $TARGET (exemplo; adapte para escolher a branch)"
+    fi
+    start_services
+    ;;
+esac

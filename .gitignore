@@ -1,0 +1,39 @@
+# ===== Dados do workspace (nunca versionar) =====
+/repos/*
+!/repos/README.md
+/worktress/*
+!/worktress/README.md
+/issues/*
+!/issues/_template/
+!/issues/_template/**
+/.run/
+*.log
+
+# ===== Segredos =====
+.env
+.env.*
+!.env.example
+*_localVars*
+*localVars*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+secrets*
+id_rsa*
+id_ed25519*
+
+# ===== Dependências e artefatos =====
+node_modules/
+dist/
+build/
+coverage/
+.cache/
+*.tsbuildinfo
+
+# ===== Sistema/editor =====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

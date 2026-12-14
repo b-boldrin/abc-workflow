@@ -11,16 +11,16 @@ Ele sobe o servidor do worktree/branch selecionado e, por padrão, os módulos a
 ## Comandos
 
 ```bash
-./dev.sh core production
-./dev.sh web production
+./dev.sh repo1 main
+./dev.sh repo2 main
 ./dev.sh others
-./dev.sh others --only app-a,app-b
-./dev.sh core production --no-others
+./dev.sh others --only repo1,repo2
+./dev.sh repo1 main --no-others
 ./dev.sh --list
 ./dev.sh --status
-./dev.sh --logs app-core
+./dev.sh --logs repo1
 ./dev.sh --stop
-./dev.sh --stop core
+./dev.sh --stop repo1
 ./dev.sh --help
 ```
 
@@ -34,13 +34,13 @@ Ele sobe o servidor do worktree/branch selecionado e, por padrão, os módulos a
 ## LOCAL × HML
 
 ```bash
-./dev.sh core production --env local   # padrão
-./dev.sh core production --env hml
+./dev.sh repo1 main --env local   # padrão
+./dev.sh repo1 main --env hml
 ```
 
 - O `.env` da worktree e os módulos `others` vêm da cópia escolhida.
 - **Teste em LOCAL primeiro; só depois em HML.**
-- Nunca suba os dois cores na mesma porta.
+- Nunca suba as duas cópias (LOCAL e HML) do mesmo servidor na mesma porta.
 
 ## Grupos
 

@@ -12,7 +12,7 @@ Os repositórios base existem em duas cópias, com bancos diferentes:
 - `<ABC_ROOT>/repos/CONECTADO BANCO LOCAL/<org>`
 - `<ABC_ROOT>/repos/CONECTADO BANCO HML/<org>`
 
-Worktrees de código ficam em `worktress/`. O `.env` da worktree (e os módulos `others`) vêm da cópia escolhida. **Teste sempre em LOCAL primeiro; só depois em HML.** Não suba os dois cores na mesma porta. O `dev.sh` da issue aceita `--env local` (padrão) e `--env hml`.
+Worktrees de código ficam em `worktress/`. O `.env` da worktree (e os módulos `others`) vêm da cópia escolhida. **Teste sempre em LOCAL primeiro; só depois em HML.** Não suba as duas cópias (LOCAL e HML) do mesmo servidor na mesma porta. O `dev.sh` da issue aceita `--env local` (padrão) e `--env hml`.
 
 ## Issue home
 
@@ -53,7 +53,7 @@ O agente começa na **Fase 1 (plano)** e só executa após confirmação explíc
 Sempre que criar worktrees para uma issue, crie `scripts/Issue <número>/dev.sh` executável. Ele deve:
 
 - rodar o servidor do worktree/branch selecionado + os módulos sem alteração (`others`) a partir dos repos base;
-- permitir `./dev.sh core production`, `./dev.sh web production` e `./dev.sh others`;
+- permitir `./dev.sh repo1 main`, `./dev.sh repo2 main` e `./dev.sh others`;
 - nunca iniciar duas instâncias do mesmo servidor; validar portas/processos antes de subir;
 - suportar o modo **janela** (um terminal por servidor) e o modo **daemon** (`--daemon`, background com PID/log em `.run/Issue <n>/`);
 - em ambos os modos, retornar imediatamente ao prompt; a janela deve permanecer aberta após o servidor sair (`exec bash -li`);

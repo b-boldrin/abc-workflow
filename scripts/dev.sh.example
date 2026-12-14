@@ -37,9 +37,9 @@ LOGS_DIR="$RUN_ROOT/logs"
 
 # nome|worktree|porta|comando
 SERVICES=(
-  "app-core|app-core|3000|yarn dev"
-  "app-web|app-web|4000|yarn dev"
-  "app-aux|app-aux|5000|yarn dev"
+  "repo1|repo1|3000|yarn dev"
+  "repo2|repo2|4000|yarn dev"
+  "repo3|repo3|5000|yarn dev"
 )
 # ====================================================================
 
@@ -72,9 +72,9 @@ Opções:
   -h, --help         Mostra esta ajuda
 
 Exemplos:
-  ./dev.sh core production
-  ./dev.sh core production --daemon
-  ./dev.sh others --only app-aux
+  ./dev.sh repo1 main
+  ./dev.sh repo1 main --daemon
+  ./dev.sh others --only repo3
   ./dev.sh --list
   ./dev.sh --stop
 EOF

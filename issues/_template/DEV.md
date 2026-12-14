@@ -9,8 +9,8 @@ Ponto de entrada dos servidores:
 ## Comandos
 
 ```bash
-./dev.sh core production
-./dev.sh web production
+./dev.sh repo1 main
+./dev.sh repo2 main
 ./dev.sh others
 ./dev.sh --list
 ./dev.sh --status

@@ -10,8 +10,8 @@ REPO="$(git remote get-url origin 2>/dev/null | sed -E 's#.*/##; s#\.git$##' || 
 
 # Adapte o mapa abaixo para os seus repositórios:
 case "$REPO" in
-  app-core) NODE_VERSION="20"; RUN_CMD="yarn dev" ;;
-  app-web)  NODE_VERSION="22"; RUN_CMD="yarn dev" ;;
+  repo1) NODE_VERSION="20"; RUN_CMD="yarn dev" ;;
+  repo2) NODE_VERSION="22"; RUN_CMD="yarn dev" ;;
   *)
     echo "Repositório não mapeado: ${REPO:-desconhecido}" >&2
     exit 1

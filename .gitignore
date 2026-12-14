@@ -1,6 +1,10 @@
 # ===== Dados do workspace (nunca versionar) =====
 /repos/*
 !/repos/README.md
+!/repos/CONECTADO BANCO LOCAL/
+!/repos/CONECTADO BANCO LOCAL/.gitkeep
+!/repos/CONECTADO BANCO HML/
+!/repos/CONECTADO BANCO HML/.gitkeep
 /worktress/*
 !/worktress/README.md
 /issues/*

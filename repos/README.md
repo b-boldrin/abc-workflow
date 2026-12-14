@@ -10,6 +10,8 @@ repos/
 └── CONECTADO BANCO HML/<org>/
 ```
 
+As pastas `CONECTADO BANCO LOCAL/` e `CONECTADO BANCO HML/` são mantidas vazias no repositório (com `.gitkeep`) apenas para documentar a estrutura. O conteúdo real é ignorado pelo Git.
+
 Regras:
 
 - Nunca editar arquivos em `repos/`; apenas `git pull` para manter `main` atualizada.
